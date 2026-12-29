@@ -110,7 +110,7 @@ export async function accionInvitar(_: Resultado | null, f: FormData): Promise<R
     )
     if (!n) throw new ErrorDeEdicion('Ya hay un usuario con ese correo.')
     revalidatePath('/panel/usuarios')
-    return { ok: true, mensaje: `Pasale este enlace a ${d.data.nombre} para que elija su contraseña. Vence en 3 días.`, valor: await crearInvitacion(n.id) }
+    return { ok: true, mensaje: `Pasale este enlace a ${d.data.nombre} para que elija su contraseña. Vence en 30 días.`, valor: await crearInvitacion(n.id) }
   })
 }
 
@@ -119,7 +119,7 @@ export async function accionEnlaceNuevo(id: string): Promise<Resultado> {
   return intentar(async () => {
     const [u] = await consultar<{ nombre: string }>('select nombre from usuarios where id = $1', [z.uuid().parse(id)])
     if (!u) throw new ErrorDeEdicion('Ese usuario ya no existe.')
-    return { ok: true, mensaje: `Enlace para que ${u.nombre} elija una contraseña nueva. Vence en 3 días.`, valor: await crearInvitacion(id) }
+    return { ok: true, mensaje: `Enlace para que ${u.nombre} elija una contraseña nueva. Vence en 30 días.`, valor: await crearInvitacion(id) }
   })
 }
 

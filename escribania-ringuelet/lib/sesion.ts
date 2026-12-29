@@ -8,7 +8,7 @@ import { consultar, hayBase } from './db'
 export type Usuario = { id: string; email: string; nombre: string; rol: 'admin' | 'editor' }
 
 const COOKIE = 'panel'
-const DIAS = 14
+const DIAS = 365
 const derivar = promisify(scrypt) as (c: string, s: Buffer, n: number, o: object) => Promise<Buffer>
 const COSTO = { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }
 
@@ -109,7 +109,7 @@ export function rutaSegura(r: unknown): string {
 export async function crearInvitacion(usuario: string): Promise<string> {
   const token = nuevoToken()
   await consultar('delete from invitaciones where usuario = $1 or vence < now()', [usuario])
-  await consultar(`insert into invitaciones (token, usuario, vence) values ($1, $2, now() + interval '3 days')`, [huella(token), usuario])
+  await consultar(`insert into invitaciones (token, usuario, vence) values ($1, $2, now() + interval '30 days')`, [huella(token), usuario])
   return `/panel/alta?enlace=${token}`
 }
 
