@@ -122,7 +122,7 @@ export function crearServidor(usuario: Usuario) {
 
   mcp.registerTool('guardar_preguntas', {
     title: 'Editar preguntas frecuentes', annotations: escribir,
-    description: 'Reemplaza la lista entera de preguntas frecuentes generales. Leé la actual con ver_seccion y mandala completa con tus cambios. Las cinco primeras salen en la portada.',
+    description: 'Reemplaza la lista entera de preguntas frecuentes generales. Leé la actual con ver_seccion y mandala completa con tus cambios.',
     inputSchema: { preguntas: z.array(Pregunta) },
   }, ({ preguntas }) => intentar(async () =>
     guardado(await guardarSeccion('preguntas', () => preguntas, autor), '/preguntas-frecuentes')))
