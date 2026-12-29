@@ -1,36 +1,25 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Sitio de la Escribanía Ringuelet Scatolini
 
-## Getting Started
+Next.js en Vercel: https://ringueletscatolini.com.ar
 
-First, run the development server:
+- **Contenido**: `contenido/esquema.ts` define qué se puede editar y `contenido/inicial.ts` es el punto de partida. Cada cambio se guarda en la base como una versión nueva (tabla `versiones`).
+- **Panel**: `/panel`, con usuario y contraseña. Los usuarios se agregan desde *Usuarios* con un enlace de un solo uso. Qué muestra cada pantalla está en `contenido/campos.ts`.
+- **Claude**: `/api/mcp`. Se conecta desde *Usar con Claude* en el panel, con OAuth y el mismo usuario.
+- **SEO**: `lib/seo.ts` (datos estructurados y metadatos), `app/sitemap.ts`, `app/robots.ts`.
+
+El Reglamento Notarial bonaerense prohíbe la publicidad excesiva: los textos informan hechos, sin superlativos ni comparaciones.
+
+## Desarrollo
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+PGLITE_DIR=.base-local PANEL_CLAVE_INICIAL=una-clave-local-larga-123 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+El primer usuario se crea en `/panel/alta?inicial=una-clave-local-larga-123`.
+`npm test -- http://localhost:3000` recorre la conexión del MCP completa (pide aceptar el permiso en el navegador).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Publicación
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+El push a `master` publica. Antes de compilar se crean las tablas que falten (`scripts/esquema.sql`, solo agrega).
+Las variables están en `.env.example`.
