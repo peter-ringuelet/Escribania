@@ -15,8 +15,10 @@ const paginas = [
   ['/contacto', 'Consulta', 'consulta'],
 ] as const
 
-export function Encabezado({ nombre }: { nombre: string }) {
-  const ruta = usePathname()
+/** `ruta`: solo en la vista previa del panel, donde la página que se muestra no es la de la barra de direcciones. */
+export function Encabezado({ nombre, ruta: dada }: { nombre: string; ruta?: string }) {
+  const actual = usePathname()
+  const ruta = dada ?? actual
   const [abierto, setAbierto] = useState(false)
   useEffect(() => setAbierto(false), [ruta])
 

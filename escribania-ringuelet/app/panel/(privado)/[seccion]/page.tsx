@@ -12,10 +12,9 @@ export default async function EditarSeccion({ params, searchParams }: { params: 
   if (!esSeccion(seccion)) notFound()
   const { contenido } = await leerVersion()
   return (
-    <>
+    <Editor key={seccion} seccion={seccion} inicial={contenido[seccion]} nueva={nueva}>
       <h1 className="text-2xl font-bold">{SECCIONES[seccion]}</h1>
       <p className="mb-6 mt-1 text-muted-foreground">{PANTALLAS[seccion].ayuda}</p>
-      <Editor key={seccion} seccion={seccion} inicial={contenido[seccion]} nueva={nueva} />
-    </>
+    </Editor>
   )
 }

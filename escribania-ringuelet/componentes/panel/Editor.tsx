@@ -1,29 +1,34 @@
 'use client'
 
-import { ArrowDown, ArrowUp, ChevronDown, ExternalLink, FileText, Plus, Trash2, Upload, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, Eye, FileText, Plus, Trash2, Upload, X } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, useTransition } from 'react'
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, useTransition, type ReactNode } from 'react'
 import { accionGuardar, accionSubir, type Resultado } from '@/app/panel/acciones'
 import { CAMPOS, hacerSlug, LISTAS, PANTALLAS, type Campo } from '@/contenido/campos'
 import { ICONOS, type Icono as NombreIcono, type Seccion } from '@/contenido/esquema'
+import { Desplegable } from '@/componentes/Desplegable'
 import { Icono } from '@/componentes/Icono'
 import { EditorTexto } from './EditorTexto'
+import { VistaPrevia } from './VistaPrevia'
 
 type Obj = Record<string, unknown>
 /** `errores`: qué corregir, por ruta ("3.titulo"). `fijos`: direcciones web ya publicadas, que no se cambian solas. */
-const Ctx = createContext<{ errores: Map<string, string>; corregido: (ruta: string) => void; fijos: Set<unknown>; base: string }>({ errores: new Map(), corregido: () => {}, fijos: new Set(), base: '' })
+const Ctx = createContext<{ errores: Map<string, string>; corregido: (ruta: string) => void; fijos: Set<unknown> }>({ errores: new Map(), corregido: () => {}, fijos: new Set() })
 
 const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const esLista = (s: Seccion): s is keyof typeof LISTAS => s in LISTAS
 const crear = (nuevo: Obj): Obj => ({ ...structuredClone(nuevo), ...('fecha' in nuevo && { fecha: new Date().toLocaleDateString('en-CA') }) })
 
+const sinRenglonesVacios = (valor: unknown) => JSON.parse(JSON.stringify(valor), (_, x) =>
+  Array.isArray(x) && x.some((y) => typeof y === 'string') ? x.map((y) => String(y).trim()).filter(Boolean) : x)
+const sinCompletar = (x: Obj, vacio: Obj) => igual({ ...sinRenglonesVacios(x), fecha: '' }, { ...vacio, fecha: '' })
+
 /** Saca renglones vacíos y lo que se agregó sin completar, y evita direcciones web repetidas. */
 function preparar(seccion: Seccion, valor: unknown, fijos: Set<unknown>): unknown {
-  const v = JSON.parse(JSON.stringify(valor), (_, x) =>
-    Array.isArray(x) && x.some((y) => typeof y === 'string') ? x.map((y) => String(y).trim()).filter(Boolean) : x)
+  const v = sinRenglonesVacios(valor)
   if (!esLista(seccion)) return v
   const vacio = LISTAS[seccion].nuevo as Obj
-  const lista = (v as Obj[]).filter((x) => !igual({ ...x, fecha: '' }, { ...vacio, fecha: '' }))
+  const lista = (v as Obj[]).filter((x) => !sinCompletar(x, vacio))
   if ('slug' in vacio) {
     const usados = new Set(lista.map((x) => x.slug).filter((s) => fijos.has(s)))
     const vistos = new Set<unknown>()
@@ -38,7 +43,18 @@ function preparar(seccion: Seccion, valor: unknown, fijos: Set<unknown>): unknow
   return lista
 }
 
-export function Editor({ seccion, inicial, nueva }: { seccion: Seccion; inicial: unknown; nueva?: boolean }) {
+/** Qué mostrar en la vista previa: con un servicio o una noticia abiertos, su propia página. */
+function paraVista(seccion: Seccion, valor: unknown, listo: unknown, abierta: number | null) {
+  const { ruta } = PANTALLAS[seccion]
+  if (!esLista(seccion) || !('slug' in LISTAS[seccion].nuevo)) return { valor: listo, ruta }
+  const vacio = LISTAS[seccion].nuevo as Obj
+  const crudos = valor as Obj[]
+  const lista = (listo as Obj[]).map((x) => (x.slug ? x : { ...x, slug: 'sin-titulo' }))
+  const item = abierta === null || !crudos[abierta] || sinCompletar(crudos[abierta], vacio) ? null : lista[crudos.slice(0, abierta).filter((x) => !sinCompletar(x, vacio)).length]
+  return { valor: lista, ruta: item ? `${ruta}/${item.slug}` : ruta }
+}
+
+export function Editor({ seccion, inicial, nueva, children }: { seccion: Seccion; inicial: unknown; nueva?: boolean; children?: ReactNode }) {
   const router = useRouter()
   const [guardado, setGuardado] = useState(inicial)
   const [valor, setValor] = useState(() => (nueva && esLista(seccion) ? [crear(LISTAS[seccion].nuevo), ...(inicial as Obj[])] : inicial))
@@ -51,10 +67,13 @@ export function Editor({ seccion, inicial, nueva }: { seccion: Seccion; inicial:
   const [salir, setSalir] = useState<string | null>(null)
   const [guardando, empezar] = useTransition()
   const ventana = useRef<HTMLDialogElement>(null)
+  const [abierta, setAbierta] = useState<number | null>(null)
+  const [vistaGrande, setVistaGrande] = useState(false)
 
   const fijos = useMemo(() => new Set(Array.isArray(guardado) ? guardado.map((x: Obj) => x.slug) : []), [guardado])
   const listo = useMemo(() => preparar(seccion, valor, fijos), [seccion, valor, fijos])
   const cambiado = !igual(listo, guardado)
+  const vista = useMemo(() => paraVista(seccion, valor, listo, abierta), [seccion, valor, listo, abierta])
   const borrador = `panel:${seccion}`
 
   // Lo que quedó sin guardar se recupera, salvo que el sitio haya cambiado mientras tanto.
@@ -135,26 +154,31 @@ export function Editor({ seccion, inicial, nueva }: { seccion: Seccion; inicial:
   }, [revisar])
 
   const lista = esLista(seccion) ? LISTAS[seccion] : null
-  const ruta = PANTALLAS[seccion].ruta
   const recienGuardado = aviso?.ok && !cambiado
   return (
-    <Ctx value={{ errores, corregido, fijos, base: ruta }}>
+    <Ctx value={{ errores, corregido, fijos }}>
+      <div className="min-[1180px]:grid min-[1180px]:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] min-[1180px]:items-start min-[1180px]:gap-6">
+      <div className="min-w-0">
+      {children}
       <div key={tanda}>
         {lista
-          ? <Lista ruta="" campos={CAMPOS[seccion]} uno={lista.uno} titulo={lista.titulo} nuevo={lista.nuevo} valor={valor as Obj[]} onChange={cambiar} porFecha={seccion === 'noticias'} abrir={nueva && valor !== inicial ? 0 : null} />
+          ? <Lista ruta="" campos={CAMPOS[seccion]} uno={lista.uno} titulo={lista.titulo} nuevo={lista.nuevo} valor={valor as Obj[]} onChange={cambiar} porFecha={seccion === 'noticias'} abrir={nueva && valor !== inicial ? 0 : null} alAbrir={setAbierta} />
           : <Campos ruta="" enTarjetas campos={CAMPOS[seccion]} valor={valor as Obj} onChange={cambiar} />}
+      </div>
+      </div>
+      <VistaPrevia seccion={seccion} valor={vista.valor} ruta={vista.ruta} grande={vistaGrande} onGrande={setVistaGrande} />
       </div>
 
       <div className="fixed inset-x-0 bottom-0 z-10 border-t bg-white pb-[env(safe-area-inset-bottom)] md:left-60">
-        <div className="mx-auto flex min-h-[4.25rem] max-w-3xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
+        <div className="mx-auto flex min-h-[4.25rem] max-w-3xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 min-[1180px]:max-w-[122rem]">
           <p role="status" className={`text-sm ${aviso && !aviso.ok ? 'font-medium text-destructive' : ''}`}>
             {aviso?.mensaje ?? (cambiado ? 'Tenés cambios sin guardar.' : <span className="hidden text-muted-foreground sm:inline">Los cambios se ven en la web al guardar.</span>)}
           </p>
           <div className="ml-auto flex items-center gap-2">
             {recienGuardado && anterior && <button type="button" className="boton-borde px-4" disabled={guardando} onClick={() => guardar(anterior.valor, { deshacer: true })}>Deshacer</button>}
-            {recienGuardado && <a href={ruta} target="_blank" className="boton px-4">Ver en la web<ExternalLink className="h-4 w-4" aria-hidden /></a>}
+            <button type="button" className="boton-borde px-4 min-[1180px]:hidden" onClick={() => setVistaGrande(true)}><Eye className="h-4 w-4" aria-hidden />Ver<span className="hidden sm:inline"> cómo queda</span></button>
             {cambiado && <button type="button" className="boton-borde px-4" disabled={guardando} onClick={() => { poner(guardado); setAviso(null) }}>Descartar</button>}
-            {!recienGuardado && <button type="button" className="boton" disabled={!cambiado || guardando} onClick={() => guardar(listo)}>{guardando ? 'Guardando…' : 'Guardar'}</button>}
+            <button type="button" className="boton px-5 sm:px-8" disabled={!cambiado || guardando} onClick={() => guardar(listo)}>{guardando ? 'Guardando…' : 'Guardar'}</button>
           </div>
         </div>
       </div>
@@ -212,6 +236,10 @@ function Campos({ ruta, campos, valor, onChange, enTarjetas }: { ruta: string; c
   )
 }
 
+/** Cada media hora, más la que ya estaba cargada. */
+const horas = (actual: string) =>
+  [...new Set([...Array.from({ length: 33 }, (_, i) => `${String(6 + Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`), ...(actual ? [actual] : [])])].sort().map((h) => [h, h] as const)
+
 function UnCampo({ ruta, campo: c, valor, onChange }: { ruta: string; campo: Campo; valor: unknown; onChange: (v: unknown) => void }) {
   const id = useId()
   const { errores, corregido } = useContext(Ctx)
@@ -256,11 +284,12 @@ function UnCampo({ ruta, campo: c, valor, onChange }: { ruta: string; campo: Cam
   return (
     <div>
       <label htmlFor={id} className="text-sm font-medium">{c.nombre}</label>
-      {c.tipo === 'parrafo'
+      {c.tipo === 'hora' ? <div className="mt-1"><Desplegable id={id} nombre={c.nombre} mal={Boolean(error)} className={`campo ${error ? 'border-destructive' : ''}`} valor={String(valor)} onChange={poner} opciones={horas(String(valor))} /></div>
+        : c.tipo === 'parrafo'
         ? <textarea {...comun} rows={3} value={String(valor)} onChange={(e) => poner(e.target.value)} style={{ fieldSizing: 'content' } as React.CSSProperties} />
         : c.tipo === 'numero'
           ? <input {...comun} type="number" step="any" value={valor == null || Number.isNaN(valor) ? '' : String(valor)} onChange={(e) => poner(e.target.valueAsNumber)} />
-          : <input {...comun} type={c.tipo === 'fecha' ? 'date' : c.tipo === 'hora' ? 'time' : 'text'} value={String(valor)} onChange={(e) => poner(e.target.value)} />}
+          : <input {...comun} type={c.tipo === 'fecha' ? 'date' : 'text'} value={String(valor)} onChange={(e) => poner(e.target.value)} />}
       {pie}
     </div>
   )
@@ -335,13 +364,14 @@ function Archivo({ esPdf, valor, onChange, mal }: { esPdf: boolean; valor: strin
 
 const fechaLarga = (f: string) => (/^\d{4}-\d\d-\d\d$/.test(f) ? new Date(`${f}T12:00`).toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' }) : '')
 
-function Lista({ ruta, campos, uno, titulo, nuevo, valor, onChange, porFecha, abrir = null }: {
-  ruta: string; campos: Campo[]; uno: string; titulo: string; nuevo: Obj; valor: Obj[]; onChange: (v: Obj[]) => void; porFecha?: boolean; abrir?: number | null
+function Lista({ ruta, campos, uno, titulo, nuevo, valor, onChange, porFecha, abrir = null, alAbrir }: {
+  ruta: string; campos: Campo[]; uno: string; titulo: string; nuevo: Obj; valor: Obj[]; onChange: (v: Obj[]) => void; porFecha?: boolean; abrir?: number | null; alAbrir?: (i: number | null) => void
 }) {
-  const { errores, corregido, fijos, base } = useContext(Ctx)
+  const { errores, corregido } = useContext(Ctx)
   const conError = (i: number) => [...errores.keys()].some((k) => k.startsWith(`${ruta}${i}.`))
   const [abierto, setAbierto] = useState<number | null>(() => { const i = valor.findIndex((_, n) => conError(n)); return i >= 0 ? i : abrir })
   const [quitar, setQuitar] = useState(false)
+  useEffect(() => { alAbrir?.(abierto) }, [abierto, alAbrir])
   // Al mover o quitar cambia, para que cada texto se dibuje con lo suyo.
   const [orden, setOrden] = useState(0)
   const caja = useRef<HTMLDivElement>(null)
@@ -388,7 +418,6 @@ function Lista({ ruta, campos, uno, titulo, nuevo, valor, onChange, porFecha, ab
                       <button type="button" disabled={i === 0} onClick={() => mover(i, i - 1)} className={chico}><ArrowUp className="h-4 w-4" aria-hidden />Subir</button>
                       <button type="button" disabled={i === valor.length - 1} onClick={() => mover(i, i + 1)} className={chico}><ArrowDown className="h-4 w-4" aria-hidden />Bajar</button>
                     </>}
-                    {fijos.has(item.slug) && item.publicada !== false && <a href={`${base}/${item.slug}`} target="_blank" className={chico}><ExternalLink className="h-4 w-4" aria-hidden />Ver en la web</a>}
                     {quitar
                       ? <button type="button" autoFocus className="ml-auto min-h-11 rounded-md bg-destructive px-4 text-sm text-white" onBlur={() => setQuitar(false)} onClick={() => reordenar(valor.filter((_, j) => j !== i), null)}>Sí, quitar</button>
                       : <button type="button" onClick={() => setQuitar(true)} className={`${chico} ml-auto text-destructive`}><Trash2 className="h-4 w-4" aria-hidden />Quitar</button>}
